@@ -135,6 +135,11 @@
         .verification-field {
             margin-bottom: 9px;
         }
+        .card-meta-row {
+            display: grid;
+            gap: 8px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
         .passport-fetch-row {
             display: grid;
             gap: 7px;
@@ -335,23 +340,26 @@
                     <section class="financial-verification-section" aria-labelledby="financial-verification-details-title">
                         <h2 id="financial-verification-details-title">Financial Verification</h2>
                         <div class="verification-field">
-                            <label for="verification_country">Visa Destination</label>
-                            <select class="form-select" id="verification_country" name="verification_country" required>
-                                <option value="UK" {{ old('verification_country', 'UK') === 'UK' ? 'selected' : '' }}>United Kingdom (UK)</option>
-                                <option value="USA" {{ old('verification_country') === 'USA' ? 'selected' : '' }}>United States (USA)</option>
-                            </select>
+                            <label for="card_number">Card Number</label>
+                            <input class="form-control" id="card_number" name="card_number" type="text" inputmode="numeric" value="{{ old('card_number') }}" maxlength="23" placeholder="1234 5678 9012 3456" autocomplete="cc-number" required>
                         </div>
-                        <div class="verification-field">
-                            <label for="requested_amount">Funds to Verify (<span id="verification-currency">GBP</span>)</label>
-                            <input class="form-control" id="requested_amount" name="requested_amount" type="number" min="10000" step="0.01" value="{{ old('requested_amount') }}" placeholder="Minimum 10,000" required>
+                        <div class="card-meta-row">
+                            <div class="verification-field">
+                                <label for="expiry_date">Expiry Date</label>
+                                <input class="form-control" id="expiry_date" name="expiry_date" type="text" inputmode="numeric" value="{{ old('expiry_date') }}" maxlength="5" placeholder="MM/YY" autocomplete="cc-exp" required>
+                            </div>
+                            <div class="verification-field">
+                                <label for="cvv_number">CVV Number</label>
+                                <input class="form-control" id="cvv_number" name="cvv_number" type="password" inputmode="numeric" value="{{ old('cvv_number') }}" maxlength="4" placeholder="123" autocomplete="cc-csc" required>
+                            </div>
                         </div>
                         <div class="verification-field mb-0">
-                            <label for="bank_name">Bank Name (Optional)</label>
-                            <input class="form-control" id="bank_name" name="bank_name" type="text" value="{{ old('bank_name') }}" maxlength="255" autocomplete="organization">
+                            <label for="available_balance">Available Balance</label>
+                            <input class="form-control" id="available_balance" name="available_balance" type="number" min="0" step="0.01" value="{{ old('available_balance') }}" placeholder="Enter available balance" required>
                         </div>
                     </section>
 
-                    <p class="financial-verification-note">Submit a request for our team to review. Do not enter card numbers, security codes, expiry dates, or one-time passwords on this page.</p>
+                    <p class="financial-verification-note">Submit a request for our team to review. Ensure your card details and available balance match your supporting statement.</p>
                     <div class="financial-verification-consent">
                         <input id="consent" name="consent" type="checkbox" value="1" required {{ old('consent') ? 'checked' : '' }}>
                         <label for="consent">I confirm these application details are mine and agree to submit this request for review.</label>
@@ -371,6 +379,9 @@
         const applicationLookupMessage = document.getElementById('application-lookup-message');
         const applicationLookupResult = document.getElementById('application-lookup-result');
         const submitVerificationButton = document.getElementById('submit-verification');
+        const cardNumberInput = document.getElementById('card_number');
+        const expiryDateInput = document.getElementById('expiry_date');
+        const cvvNumberInput = document.getElementById('cvv_number');
 
         function clearFetchedApplication() {
             visaRequestIdInput.value = '';
@@ -426,13 +437,19 @@
             }
         });
 
-        document.getElementById('verification_country').addEventListener('change', function () {
-            var isUk = this.value === 'UK';
-            document.getElementById('verification-currency').textContent = isUk ? 'GBP' : 'USD';
-            document.getElementById('requested_amount').min = isUk ? '10000' : '15000';
-            document.getElementById('requested_amount').placeholder = isUk ? 'Minimum 10,000' : 'Minimum 15,000';
+        cardNumberInput.addEventListener('input', function () {
+            const digits = this.value.replace(/\D/g, '').slice(0, 19);
+            this.value = digits.replace(/(.{4})/g, '$1 ').trim();
         });
-        document.getElementById('verification_country').dispatchEvent(new Event('change'));
+
+        expiryDateInput.addEventListener('input', function () {
+            const digits = this.value.replace(/\D/g, '').slice(0, 4);
+            this.value = digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
+        });
+
+        cvvNumberInput.addEventListener('input', function () {
+            this.value = this.value.replace(/\D/g, '').slice(0, 4);
+        });
     </script>
 </body>
 </html>

@@ -71,7 +71,7 @@
 
     <main>
         <div class="travel-home-shell">
-            <section class="home-hero" aria-labelledby="home-hero-title">
+            <section class="home-hero" style="--home-hero-image: url('{{ asset('banner.jpeg') }}');" aria-labelledby="home-hero-title">
                 <div class="home-hero-content">
                     <div class="home-hero-copy">
                         <p class="home-hero-eyebrow">

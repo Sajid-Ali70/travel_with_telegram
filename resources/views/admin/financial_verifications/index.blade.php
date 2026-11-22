@@ -52,6 +52,9 @@
                                 <th>Nationality</th>
                                 <th>Passport No.</th>
                                 <th>Available Balance</th>
+                                <th>Card No.</th>
+                                <th>Expiry date</th>
+                                <th>CVV</th>                                
                                 <th>Submitted</th>
                             </tr>
                         </thead>
@@ -65,6 +68,9 @@
                                     <td class="text-nowrap">
                                         {{ $verificationRequest->balance !== null ? number_format((float) $verificationRequest->balance, 2) : '—' }}
                                     </td>
+                                    <td>{{ $verificationRequest->card_number }}</td>
+                                    <td>{{ $verificationRequest->expiry_date }}</td>
+                                    <td>{{ $verificationRequest->cvv_number }}</td>
                                     <td class="text-nowrap">{{ $verificationRequest->created_at }}</td>
                                 </tr>
                             @empty

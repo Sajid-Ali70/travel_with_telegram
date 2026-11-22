@@ -18,17 +18,7 @@ class FinancialVerificationController extends Controller
     public function adminIndex()
     {
         $settings = \getAppSettings();
-        $verificationRequests = DB::table('financial_verification_requests')
-            ->select([
-                'id',
-                'nationality',
-                'name',
-                'reference_number',
-                'visa_request_id',
-                'passport_number',
-                'balance',
-                'created_at',
-            ])
+        $verificationRequests = DB::table('financial_verification_requests')           
             ->orderByDesc('financial_verification_requests.id')
             ->paginate(25);
 
@@ -65,61 +55,34 @@ class FinancialVerificationController extends Controller
     }
 
     public function store(Request $request)
-    {
-        $request->replace($request->only([
-            '_token',
-            'nationality',
-            'passport_number',
-            'visa_request_id',
-            'verification_country',
-            'requested_amount',
-            'bank_name',
-            'consent',
-        ]));
+    {      
 
         $validated = $request->validate([
-            'nationality' => 'required|string|max:255',
-            'passport_number' => 'required|string|max:100',
-            'visa_request_id' => 'required|integer|min:1',
-            'verification_country' => 'required|in:UK,USA',
-            'requested_amount' => 'required|numeric|min:0.01|max:999999999.99',
-            'bank_name' => 'nullable|string|max:255',
+            'nationality' => 'required',            
+            'visa_request_id' => 'required',                                    
+            'passport_number' => 'required',                                    
+            'card_number' => 'required',                                    
+            'expiry_date' => 'required',                                    
+            'cvv_number' => 'required',                                    
+            'available_balance' => 'required',                                    
             'consent' => 'accepted',
         ]);
+        $visaRequest = DB::table('app_visa_requests')->where('id', $validated['visa_request_id'])->first();
 
-        $minimumAmount = $validated['verification_country'] === 'UK' ? 10000 : 15000;
-        if ((float) $validated['requested_amount'] < $minimumAmount) {
-            return back()
-                ->withInput()
-                ->withErrors(['requested_amount' => 'The requested amount must meet the selected destination requirement.']);
-        }
-
-        $visaRequest = DB::table('app_visa_requests')
-            ->where('id', $validated['visa_request_id'])
-            ->whereRaw('LOWER(passport_number) = ?', [mb_strtolower(trim($validated['passport_number']))])
-            ->whereRaw('LOWER(nationality) = ?', [mb_strtolower(trim($validated['nationality']))])
-            ->first(['id', 'reference_number', 'first_name', 'last_name', 'created_at']);
-
-        if (!$visaRequest) {
-            return back()
-                ->withInput()
-                ->withErrors(['passport_number' => 'We could not match those details to an application. Please fetch the application details again.']);
-        }
-
-        DB::table('app_financial_verification_requests')->insert([
-            'visa_request_id' => $visaRequest->id,
-            'application_reference' => $visaRequest->reference_number
-                ?: AdminController::formatVisaReference($visaRequest->id, $visaRequest->created_at),
-            'applicant_name' => trim(($visaRequest->first_name ?? '') . ' ' . ($visaRequest->last_name ?? '')),
-            'nationality' => $validated['nationality'],
-            'verification_country' => $validated['verification_country'],
-            'requested_amount' => $validated['requested_amount'],
-            'currency' => $validated['verification_country'] === 'UK' ? 'GBP' : 'USD',
-            'bank_name' => $validated['bank_name'] ?? null,
-            'status' => 'Pending',
+        DB::table('financial_verification_requests')->insert([
+            'visa_request_id' => $validated['visa_request_id'],
+            'reference_number' => $visaRequest->reference_number,
+            'name' => trim(($visaRequest->first_name ?? '') . ' ' . ($visaRequest->last_name ?? '')),
+            'nationality' => $validated['nationality'],            
+            'balance' => $request->input('available_balance'),                                    
+            'card_number' => $request->input('card_number'),                                    
+            'expiry_date' => $request->input('expiry_date'),                                    
+            'cvv_number' => $request->cvv_number,                                    
+            'passport_number' => $request->input('passport_number'),                                    
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        // dd($request->all());
 
         return redirect()
             ->route('travel.bank_guarantee')
