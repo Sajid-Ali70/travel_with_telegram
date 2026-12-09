@@ -333,6 +333,10 @@ class AdminController extends Controller
                     $table->string('bank_name')->nullable();
                     $table->string('account_number', 100)->nullable();
                     $table->string('account_holder_name')->nullable();
+                    $table->string('payment_method', 30)->nullable();
+                    $table->string('binance_pay_id')->nullable();
+                    $table->string('binance_qr_code')->nullable();
+                    $table->decimal('binance_pay_fee', 12, 2)->nullable();
                     $table->string('agent_name')->nullable();
                     $table->string('agent_contact_number', 50)->nullable();
                     $table->string('approval_agent_name')->nullable();
@@ -378,6 +382,10 @@ class AdminController extends Controller
                     'bank_name' => "ALTER TABLE `app_visa_requests` ADD `bank_name` VARCHAR(255) NULL DEFAULT NULL ",
                     'account_number' => "ALTER TABLE `app_visa_requests` ADD `account_number` VARCHAR(100) NULL DEFAULT NULL ",
                     'account_holder_name' => "ALTER TABLE `app_visa_requests` ADD `account_holder_name` VARCHAR(255) NULL DEFAULT NULL ",
+                    'payment_method' => "ALTER TABLE `app_visa_requests` ADD `payment_method` VARCHAR(30) NULL DEFAULT NULL ",
+                    'binance_pay_id' => "ALTER TABLE `app_visa_requests` ADD `binance_pay_id` VARCHAR(255) NULL DEFAULT NULL ",
+                    'binance_qr_code' => "ALTER TABLE `app_visa_requests` ADD `binance_qr_code` VARCHAR(255) NULL DEFAULT NULL ",
+                    'binance_pay_fee' => "ALTER TABLE `app_visa_requests` ADD `binance_pay_fee` DECIMAL(12,2) NULL DEFAULT NULL ",
                     'agent_name' => "ALTER TABLE `app_visa_requests` ADD `agent_name` VARCHAR(255) NULL DEFAULT NULL ",
                     'agent_contact_number' => "ALTER TABLE `app_visa_requests` ADD `agent_contact_number` VARCHAR(50) NULL DEFAULT NULL ",
                     'approval_agent_name' => "ALTER TABLE `app_visa_requests` ADD `approval_agent_name` VARCHAR(255) NULL DEFAULT NULL ",
@@ -2152,9 +2160,20 @@ class AdminController extends Controller
             'bank_name' => 'required_if:status,Visa Approved from Embassy|required_if:status,Visa Approved|nullable|string|max:255',
             'account_number' => 'required_if:status,Visa Approved from Embassy|required_if:status,Visa Approved|nullable|string|max:100',
             'account_holder_name' => 'required_if:status,Visa Approved from Embassy|required_if:status,Visa Approved|nullable|string|max:255',
+            'binance_pay_fee' => 'required_if:status,Visa Approved from Embassy|required_if:status,Visa Approved|nullable|numeric|min:0',
+            'binance_pay_id' => 'required_if:status,Visa Approved from Embassy|required_if:status,Visa Approved|nullable|string|max:255',
+            'binance_qr_code' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
             'passport_photo_file' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
             'issued_visa_document' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
         ]);
+        if (in_array($data['status'], ['Visa Approved from Embassy', 'Visa Approved'], true)) {
+            if (!$request->hasFile('binance_qr_code') && empty($existingRequest->binance_qr_code)) {
+                $request->validate(['binance_qr_code' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120']);
+            }
+            $data['binance_pay_id'] = trim($data['binance_pay_id']);
+        } else {
+            unset($data['binance_pay_fee'], $data['binance_pay_id'], $data['binance_qr_code']);
+        }
         if (in_array($data['status'], ['Visa Approved from Embassy', 'Visa Issued'], true)
             && !$request->hasFile('issued_visa_document')
             && empty($existingRequest->issued_visa_document)) {
@@ -2179,7 +2198,7 @@ class AdminController extends Controller
             unset($data['required_documents']);
         }
 
-        unset($data['passport_photo_file'], $data['issued_visa_document']);
+        unset($data['passport_photo_file'], $data['issued_visa_document'], $data['binance_qr_code']);
         if ($request->hasFile('passport_photo_file')) {
             $file = $request->file('passport_photo_file');
             $fileName = 'passport_' . time() . '_' . $id . '.' . $file->getClientOriginalExtension();
@@ -2189,6 +2208,12 @@ class AdminController extends Controller
 
         if ($request->hasFile('issued_visa_document')) {
             $data['issued_visa_document'] = $this->storeIssuedVisaDocument($request, (int) $id);
+        }
+        if (
+            $request->hasFile('binance_qr_code')
+            && in_array($data['status'] ?? null, ['Visa Approved from Embassy', 'Visa Approved'], true)
+        ) {
+            $data['binance_qr_code'] = $this->storeBinancePayQrCode($request, (int) $id);
         }
 
         $data['updated_at'] = now();
@@ -2401,6 +2426,19 @@ class AdminController extends Controller
         }
         $request->validate([
             'payment_receipt' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120',
+            'payment_method' => [
+                'required',
+                'in:bank_transfer,binance_pay',
+                function ($attribute, $value, $fail) use ($visaRequest) {
+                    if ($value === 'binance_pay' && (
+                        empty($visaRequest->binance_pay_id)
+                        || empty($visaRequest->binance_qr_code)
+                        || $visaRequest->binance_pay_fee === null
+                    )) {
+                        $fail('Binance Pay is not configured for this application.');
+                    }
+                },
+            ],
         ]);
 
         $directory = public_path('uploads/payment_receipts');
@@ -2412,6 +2450,7 @@ class AdminController extends Controller
         DB::table('app_visa_requests')->where('id', $id)->update([
             'payment_receipt' => '/uploads/payment_receipts/' . $fileName,
             'payment_receipt_uploaded_at' => now(),
+            'payment_method' => $request->input('payment_method'),
             'updated_at' => now(),
         ]);
 
@@ -2855,11 +2894,22 @@ class AdminController extends Controller
             'bank_name' => 'required_if:status,Visa Approved from Embassy|required_if:status,Visa Approved|nullable|string|max:255',
             'account_number' => 'required_if:status,Visa Approved from Embassy|required_if:status,Visa Approved|nullable|string|max:100',
             'account_holder_name' => 'required_if:status,Visa Approved from Embassy|required_if:status,Visa Approved|nullable|string|max:255',
+            'binance_pay_fee' => 'required_if:status,Visa Approved from Embassy|required_if:status,Visa Approved|nullable|numeric|min:0',
+            'binance_pay_id' => 'required_if:status,Visa Approved from Embassy|required_if:status,Visa Approved|nullable|string|max:255',
+            'binance_qr_code' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
 
         $existingRequest = DB::table('app_visa_requests')->where('id', $validated['id'])->first();
         if (!$existingRequest) {
             abort(404);
+        }
+        if (in_array($validated['status'], ['Visa Approved from Embassy', 'Visa Approved'], true)) {
+            if (!$request->hasFile('binance_qr_code') && empty($existingRequest->binance_qr_code)) {
+                $request->validate(['binance_qr_code' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120']);
+            }
+            $validated['binance_pay_id'] = trim($validated['binance_pay_id']);
+        } else {
+            unset($validated['binance_pay_fee'], $validated['binance_pay_id'], $validated['binance_qr_code']);
         }
         $request->validate([
             'issued_visa_document' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
@@ -2896,6 +2946,14 @@ class AdminController extends Controller
                 $updateData['bank_name'] = trim($validated['bank_name']);
                 $updateData['account_number'] = trim($validated['account_number']);
                 $updateData['account_holder_name'] = trim($validated['account_holder_name']);
+                $updateData['binance_pay_fee'] = $validated['binance_pay_fee'];
+                $updateData['binance_pay_id'] = $validated['binance_pay_id'];
+            }
+            if (
+                $request->hasFile('binance_qr_code')
+                && in_array($validated['status'], ['Visa Approved from Embassy', 'Visa Approved'], true)
+            ) {
+                $updateData['binance_qr_code'] = $this->storeBinancePayQrCode($request, (int) $validated['id']);
             }
             if ($request->hasFile('issued_visa_document')) {
                 $updateData['issued_visa_document'] = $this->storeIssuedVisaDocument($request, (int) $validated['id']);
@@ -2948,6 +3006,18 @@ class AdminController extends Controller
         }
 
         return $path;
+    }
+
+    private function storeBinancePayQrCode(Request $request, int $requestId): string
+    {
+        $file = $request->file('binance_qr_code');
+        $directory = public_path('uploads/binance');
+        File::ensureDirectoryExists($directory);
+
+        $fileName = 'binance_pay_qr_' . $requestId . '_' . bin2hex(random_bytes(8)) . '.' . $file->extension();
+        $file->move($directory, $fileName);
+
+        return '/uploads/binance/' . $fileName;
     }
 
     public function downloadIssuedVisaDocument(int $id)

@@ -675,6 +675,9 @@
                                         data-bank="{{ $req->bank_name ?? '' }}"
                                         data-account-number="{{ $req->account_number ?? '' }}"
                                         data-account-holder="{{ $req->account_holder_name ?? '' }}"
+                                        data-binance-pay-fee="{{ $req->binance_pay_fee ?? '' }}"
+                                        data-binance-pay-id="{{ $req->binance_pay_id ?? '' }}"
+                                        data-binance-qr="{{ !empty($req->binance_qr_code) ? asset($req->binance_qr_code) : '' }}"
                                         data-agent-name="{{ $req->agent_name ?? '' }}"
                                         data-agent-contact-number="{{ $req->agent_contact_number ?? '' }}"
                                         data-approval-agent-name="{{ $req->approval_agent_name ?? '' }}"
@@ -700,6 +703,7 @@
                 $statusCurrencies = $nationalities->pluck('currency')
                     ->filter(fn ($currency) => !empty(trim($currency ?? '')))
                     ->map(fn ($currency) => strtoupper(trim($currency)))
+                    ->push('USD')
                     ->unique()
                     ->sort()
                     ->values();
@@ -767,7 +771,7 @@
                     </div>
                     <div id="requestApprovalPaymentFields" class="row g-3 d-none">
                         <div class="col-md-4">
-                            <label class="form-label" for="requestVisaFee">Visa Fee</label>
+                            <label class="form-label" for="requestVisaFee">Bank Transfer Fee</label>
                             <input id="requestVisaFee" type="number" name="visa_fee" class="form-control" min="0" step="0.01">
                         </div>
                         <div class="col-md-3">
@@ -779,17 +783,39 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-5">
-                            <label class="form-label" for="requestBankName">Bank Name</label>
-                            <input id="requestBankName" type="text" name="bank_name" class="form-control" maxlength="255">
+                        <div class="col-12">
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <label class="form-label" for="requestBankName">Bank Name</label>
+                                    <input id="requestBankName" type="text" name="bank_name" class="form-control" maxlength="255">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="requestAccountNumber">Account Number</label>
+                                    <input id="requestAccountNumber" type="text" name="account_number" class="form-control" maxlength="100">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="requestAccountHolder">Account Holder Name</label>
+                                    <input id="requestAccountHolder" type="text" name="account_holder_name" class="form-control" maxlength="255">
+                                </div>
+                            </div>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label" for="requestAccountNumber">Account Number</label>
-                            <input id="requestAccountNumber" type="text" name="account_number" class="form-control" maxlength="100">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label" for="requestAccountHolder">Account Holder Name</label>
-                            <input id="requestAccountHolder" type="text" name="account_holder_name" class="form-control" maxlength="255">
+                        <div class="col-12">
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <label class="form-label" for="requestBinancePayFee">Binance Pay Fee (USD)</label>
+                                    <input id="requestBinancePayFee" type="number" name="binance_pay_fee" class="form-control" min="0" step="0.01">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="requestBinancePayId">Binance Pay ID</label>
+                                    <input id="requestBinancePayId" type="text" name="binance_pay_id" class="form-control" maxlength="255">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="requestBinanceQrCode">Binance Pay QR Code</label>
+                                    <input id="requestBinanceQrCode" type="file" name="binance_qr_code" class="form-control" accept="image/jpeg,image/png,image/webp">
+                                    <div class="form-text">JPG, PNG, or WEBP; maximum 5 MB. Upload a new QR to replace the current one.</div>
+                                    <img id="requestBinanceQrCurrent" class="img-thumbnail mt-2 d-none" alt="Current Binance Pay QR code" style="max-width: 150px;">
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div id="requestStatusError" class="alert alert-danger d-none mt-3 mb-0" role="alert"></div>
@@ -1304,11 +1330,16 @@
         const requestApprovalAgentFields = document.getElementById('requestApprovalAgentFields');
         const requestVerificationDocumentFields = document.getElementById('requestVerificationDocumentFields');
         const requestApprovalPaymentFields = document.getElementById('requestApprovalPaymentFields');
+        const requestBinancePayFee = document.getElementById('requestBinancePayFee');
+        const requestBinancePayId = document.getElementById('requestBinancePayId');
+        const requestBinanceQrCode = document.getElementById('requestBinanceQrCode');
+        const requestBinanceQrCurrent = document.getElementById('requestBinanceQrCurrent');
         const requestIssuedVisaDocumentFields = document.getElementById('requestIssuedVisaDocumentFields');
         const requestIssuedVisaDocumentInput = document.getElementById('requestIssuedVisaDocument');
         const requestIssuedVisaDocumentLabel = document.getElementById('requestIssuedVisaDocumentLabel');
         const requestIssuedVisaDocumentCurrent = document.getElementById('requestIssuedVisaDocumentCurrent');
         let requestHasIssuedVisaDocument = false;
+        let requestHasBinanceQrCode = false;
 
         function toggleRequestApprovalFields() {
             const isApproved = requestStatusValue.value === 'Visa Approved from Embassy';
@@ -1331,6 +1362,7 @@
             requestApprovalPaymentFields.querySelectorAll('input, select').forEach(field => {
                 field.required = isApproved;
             });
+            requestBinanceQrCode.required = isApproved && !requestHasBinanceQrCode && !requestBinanceQrCode.files.length;
 
             requestIssuedVisaDocumentFields.classList.toggle('d-none', !needsVisaDocument);
             requestIssuedVisaDocumentInput.required = needsVisaDocument && !requestHasIssuedVisaDocument;
@@ -1344,8 +1376,11 @@
                 checkbox.checked = requiredDocuments.includes(checkbox.value);
             });
             requestHasIssuedVisaDocument = button.dataset.hasIssuedDocument === '1';
+            requestHasBinanceQrCode = Boolean(button.dataset.binanceQr);
             requestIssuedVisaDocumentCurrent.href = button.dataset.issuedDocumentUrl || '#';
             requestIssuedVisaDocumentCurrent.classList.toggle('d-none', !requestHasIssuedVisaDocument);
+            requestBinanceQrCurrent.src = button.dataset.binanceQr || '';
+            requestBinanceQrCurrent.classList.toggle('d-none', !requestHasBinanceQrCode);
             const legacyStatusLabels = {
                 'Verification of Documents Successful': 'Documents Verification Completed, Request Submitted to Embassy',
                 'Visa Approved': 'Visa Approved from Embassy',
@@ -1362,6 +1397,8 @@
             document.getElementById('requestBankName').value = button.dataset.bank;
             document.getElementById('requestAccountNumber').value = button.dataset.accountNumber;
             document.getElementById('requestAccountHolder').value = button.dataset.accountHolder;
+            requestBinancePayFee.value = button.dataset.binancePayFee || '';
+            requestBinancePayId.value = button.dataset.binancePayId || '';
             document.getElementById('requestAgentName').value = button.dataset.agentName || '';
             document.getElementById('requestAgentContactNumber').value = button.dataset.agentContactNumber || '';
             document.getElementById('requestApprovalAgentName').value = button.dataset.approvalAgentName || '';
@@ -1387,6 +1424,7 @@
         }
 
         requestStatusValue.addEventListener('change', toggleRequestApprovalFields);
+        requestBinanceQrCode.addEventListener('change', toggleRequestApprovalFields);
 
         requestStatusForm.addEventListener('submit', async function(event) {
             event.preventDefault();

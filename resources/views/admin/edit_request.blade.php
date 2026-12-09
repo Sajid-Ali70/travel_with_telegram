@@ -281,7 +281,7 @@
 
             <div id="approvedPaymentFields" class="row g-3 mt-1 {{ $selectedStatus === 'Visa Approved from Embassy' ? '' : 'd-none' }}">
                 <div class="col-md-4">
-                    <label class="form-label" for="visa_fee">Visa Fee <span class="text-danger">*</span></label>
+                    <label class="form-label" for="visa_fee">Bank Transfer Fee <span class="text-danger">*</span></label>
                     <input id="visa_fee" type="number" name="visa_fee" class="form-control" min="0" step="0.01" value="{{ old('visa_fee', $visaRequest->visa_fee ?? '') }}" {{ $selectedStatus === 'Visa Approved from Embassy' ? 'required' : '' }}>
                 </div>
                 <div class="col-md-2">
@@ -291,7 +291,7 @@
                         $availableVisaCurrencies = $visaCurrencies->when(
                             $selectedVisaCurrency !== '' && !$visaCurrencies->contains($selectedVisaCurrency),
                             fn ($currencies) => $currencies->push($selectedVisaCurrency)->sort()->values()
-                        );
+                        )->push('USD')->unique()->sort()->values();
                     @endphp
                     <select id="visa_fee_currency" name="visa_fee_currency" class="form-select" {{ $selectedStatus === 'Visa Approved from Embassy' ? 'required' : '' }}>
                         <option value="">Select currency</option>
@@ -300,17 +300,41 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label" for="bank_name">Bank Name <span class="text-danger">*</span></label>
-                    <input id="bank_name" type="text" name="bank_name" class="form-control" maxlength="255" value="{{ old('bank_name', $visaRequest->bank_name ?? '') }}" {{ $selectedStatus === 'Visa Approved from Embassy' ? 'required' : '' }}>
+                <div id="bankTransferPaymentFields" class="col-12">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label" for="bank_name">Bank Name <span class="text-danger">*</span></label>
+                            <input id="bank_name" type="text" name="bank_name" class="form-control" maxlength="255" value="{{ old('bank_name', $visaRequest->bank_name ?? '') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="account_number">Account Number <span class="text-danger">*</span></label>
+                            <input id="account_number" type="text" name="account_number" class="form-control" maxlength="100" value="{{ old('account_number', $visaRequest->account_number ?? '') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="account_holder_name">Account Holder Name <span class="text-danger">*</span></label>
+                            <input id="account_holder_name" type="text" name="account_holder_name" class="form-control" maxlength="255" value="{{ old('account_holder_name', $visaRequest->account_holder_name ?? '') }}">
+                        </div>
+                    </div>
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label" for="account_number">Account Number <span class="text-danger">*</span></label>
-                    <input id="account_number" type="text" name="account_number" class="form-control" maxlength="100" value="{{ old('account_number', $visaRequest->account_number ?? '') }}" {{ $selectedStatus === 'Visa Approved from Embassy' ? 'required' : '' }}>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label" for="account_holder_name">Account Holder Name <span class="text-danger">*</span></label>
-                    <input id="account_holder_name" type="text" name="account_holder_name" class="form-control" maxlength="255" value="{{ old('account_holder_name', $visaRequest->account_holder_name ?? '') }}" {{ $selectedStatus === 'Visa Approved from Embassy' ? 'required' : '' }}>
+                <div id="binancePaymentFields" class="col-12">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label" for="binance_pay_fee">Binance Pay Fee (USD) <span class="text-danger">*</span></label>
+                            <input id="binance_pay_fee" type="number" name="binance_pay_fee" class="form-control" min="0" step="0.01" value="{{ old('binance_pay_fee', $visaRequest->binance_pay_fee ?? '') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="binance_pay_id">Binance Pay ID <span class="text-danger">*</span></label>
+                            <input id="binance_pay_id" type="text" name="binance_pay_id" class="form-control" maxlength="255" value="{{ old('binance_pay_id', $visaRequest->binance_pay_id ?? '') }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="binance_qr_code">Binance Pay QR Code <span class="text-danger">*</span></label>
+                            <input id="binance_qr_code" type="file" name="binance_qr_code" class="form-control" accept="image/jpeg,image/png,image/webp">
+                            <div class="form-text">JPG, PNG, or WEBP; maximum 5 MB. Upload a new QR to replace the current one.</div>
+                            @if(!empty($visaRequest->binance_qr_code))
+                                <img src="{{ asset($visaRequest->binance_qr_code) }}" alt="Current Binance Pay QR code" class="current-photo mt-2">
+                            @endif
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -340,6 +364,8 @@
         const verificationDocumentFields = document.getElementById('verificationDocumentFields');
         const approvalAgentFields = document.getElementById('approvalAgentFields');
         const approvedPaymentFields = document.getElementById('approvedPaymentFields');
+        const binanceQrInput = document.getElementById('binance_qr_code');
+        const hasBinanceQrCode = {{ !empty($visaRequest->binance_qr_code) ? 'true' : 'false' }};
         const issuedVisaDocumentFields = document.getElementById('issuedVisaDocumentFields');
         const issuedVisaDocumentInput = document.getElementById('issued_visa_document');
         const hasIssuedVisaDocument = {{ !empty($visaRequest->issued_visa_document) ? 'true' : 'false' }};
@@ -365,6 +391,7 @@
             approvedPaymentFields.querySelectorAll('input, select').forEach(field => {
                 field.required = isApproved;
             });
+            binanceQrInput.required = isApproved && !hasBinanceQrCode && !binanceQrInput.files.length;
         }
 
         function toggleIssuedVisaDocumentFields() {
@@ -381,6 +408,7 @@
             toggleApprovedPaymentFields();
             toggleIssuedVisaDocumentFields();
         });
+        binanceQrInput.addEventListener('change', toggleApprovedPaymentFields);
         toggleVerificationAgentFields();
         toggleApprovedPaymentFields();
         toggleIssuedVisaDocumentFields();

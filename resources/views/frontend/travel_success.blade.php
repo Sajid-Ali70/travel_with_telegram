@@ -803,17 +803,41 @@
                 @if($statusText === 'Visa Approved from Embassy')
                 <div class="summary-box">
                     <div class="summary-title"><i class="fas fa-money-bill-wave me-1"></i> Payment Details</div>
-                    <div class="summary-row"><span>Visa Fee</span><strong>{{ $visaFee !== null ? ($visaFeeCurrency ?? 'PKR') . ' ' . number_format((float) $visaFee, 2) : 'Not set' }}</strong></div>
-                    @if(!empty($visaRequest->bank_name))
-                        <div class="summary-row"><span>Bank Name</span><strong>{{ $visaRequest->bank_name }}</strong></div>
-                        <div class="summary-row"><span>Account Holder</span><strong>{{ $visaRequest->account_holder_name }}</strong></div>
-                        <div class="summary-row"><span>Account Number</span><strong>{{ $visaRequest->account_number }}</strong></div>
-                    @elseif($bankAccounts->isNotEmpty())
-                        @foreach($bankAccounts as $bankAccount)
+                    @php
+                        $hasBinancePayment = !empty($visaRequest->binance_pay_id)
+                            && !empty($visaRequest->binance_qr_code)
+                            && $visaRequest->binance_pay_fee !== null;
+                        $selectedPaymentMethod = $hasBinancePayment
+                            ? ($visaRequest->payment_method ?? 'bank_transfer')
+                            : 'bank_transfer';
+                    @endphp
+                    <label class="form-label fw-bold" for="successPaymentMethod">Select Payment Method</label>
+                    <select id="successPaymentMethod" class="form-select mb-3">
+                        <option value="bank_transfer" {{ $selectedPaymentMethod === 'bank_transfer' ? 'selected' : '' }}>Bank Transfer</option>
+                        @if($hasBinancePayment)
+                            <option value="binance_pay" {{ $selectedPaymentMethod === 'binance_pay' ? 'selected' : '' }}>Binance Pay</option>
+                        @endif
+                    </select>
+                    <div id="successBankPaymentDetails" class="{{ $selectedPaymentMethod === 'binance_pay' ? 'd-none' : '' }}">
+                        <div class="summary-row"><span>Bank Transfer Fee</span><strong>{{ $visaFee !== null ? ($visaFeeCurrency ?? 'PKR') . ' ' . number_format((float) $visaFee, 2) : 'Not set' }}</strong></div>
+                        @if(!empty($visaRequest->bank_name))
+                            <div class="summary-row"><span>Bank Name</span><strong>{{ $visaRequest->bank_name }}</strong></div>
+                            <div class="summary-row"><span>Account Holder</span><strong>{{ $visaRequest->account_holder_name }}</strong></div>
+                            <div class="summary-row"><span>Account Number</span><strong>{{ $visaRequest->account_number }}</strong></div>
+                        @elseif($bankAccounts->isNotEmpty())
+                            @foreach($bankAccounts as $bankAccount)
                             <div class="summary-row"><span>Bank Name</span><strong>{{ $bankAccount->bank_name }}</strong></div>
                             <div class="summary-row"><span>Account Holder</span><strong>{{ $bankAccount->account_name }}</strong></div>
                             <div class="summary-row"><span>Account Number</span><strong>{{ $bankAccount->account_number }}</strong></div>
-                        @endforeach
+                            @endforeach
+                        @endif
+                    </div>
+                    @if($hasBinancePayment)
+                        <div id="successBinancePaymentDetails" class="{{ $selectedPaymentMethod === 'binance_pay' ? '' : 'd-none' }}">
+                            <div class="summary-row"><span>Binance Pay Fee</span><strong>USD {{ number_format((float) $visaRequest->binance_pay_fee, 2) }}</strong></div>
+                            <div class="summary-row"><span>Binance Pay ID</span><strong>{{ $visaRequest->binance_pay_id }}</strong></div>
+                            <div class="mt-3"><img src="{{ asset($visaRequest->binance_qr_code) }}" alt="Binance Pay QR code" style="display:block;max-width:220px;width:100%;border-radius:8px;"></div>
+                        </div>
                     @endif
                 </div>
                 @endif
@@ -888,6 +912,9 @@
         const dateEnd = document.getElementById('preferred_date_end');
         const reapplyButton = document.getElementById('showTicketReapplyForm');
         const ticketReapplyForm = document.getElementById('ticketReapplyForm');
+        const successPaymentMethod = document.getElementById('successPaymentMethod');
+        const successBankPaymentDetails = document.getElementById('successBankPaymentDetails');
+        const successBinancePaymentDetails = document.getElementById('successBinancePaymentDetails');
         reapplyButton?.addEventListener('click', () => {
             const isHidden = ticketReapplyForm.classList.toggle('d-none');
             reapplyButton.setAttribute('aria-expanded', String(!isHidden));
@@ -896,6 +923,11 @@
         dateStart?.addEventListener('change', () => {
             dateEnd.min = dateStart.value || dateEnd.min;
             if (dateEnd.value && dateEnd.value < dateStart.value) dateEnd.value = dateStart.value;
+        });
+        successPaymentMethod?.addEventListener('change', () => {
+            const isBinancePay = successPaymentMethod.value === 'binance_pay';
+            successBankPaymentDetails.classList.toggle('d-none', isBinancePay);
+            successBinancePaymentDetails?.classList.toggle('d-none', !isBinancePay);
         });
     </script>
 </body>
