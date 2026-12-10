@@ -678,6 +678,7 @@
                                         data-binance-pay-fee="{{ $req->binance_pay_fee ?? '' }}"
                                         data-binance-pay-id="{{ $req->binance_pay_id ?? '' }}"
                                         data-binance-qr="{{ !empty($req->binance_qr_code) ? asset($req->binance_qr_code) : '' }}"
+                                        data-has-bank-payment="{{ !empty($req->bank_name) && !empty($req->account_number) && !empty($req->account_holder_name) && $req->visa_fee !== null ? '1' : '0' }}"
                                         data-agent-name="{{ $req->agent_name ?? '' }}"
                                         data-agent-contact-number="{{ $req->agent_contact_number ?? '' }}"
                                         data-approval-agent-name="{{ $req->approval_agent_name ?? '' }}"
@@ -770,6 +771,24 @@
                         </div>
                     </div>
                     <div id="requestApprovalPaymentFields" class="row g-3 d-none">
+                        <div class="col-12">
+                            <fieldset>
+                                <legend class="form-label">Payment Methods</legend>
+                                <div class="d-flex flex-wrap gap-4">
+                                    <div class="form-check">
+                                        <input class="form-check-input enabled-request-payment-method" type="checkbox" name="enabled_payment_methods[]" id="enableRequestBankTransfer" value="bank_transfer">
+                                        <label class="form-check-label" for="enableRequestBankTransfer">Enable Bank Transfer</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input enabled-request-payment-method" type="checkbox" name="enabled_payment_methods[]" id="enableRequestBinancePay" value="binance_pay">
+                                        <label class="form-check-label" for="enableRequestBinancePay">Enable Binance Pay</label>
+                                    </div>
+                                </div>
+                                <div class="form-text">Choose Bank Transfer, Binance Pay, or both. Leave a method unchecked to hide it from applicants.</div>
+                            </fieldset>
+                        </div>
+                        <div id="requestBankTransferFields" class="col-12 d-none">
+                            <div class="row g-3">
                         <div class="col-md-4">
                             <label class="form-label" for="requestVisaFee">Bank Transfer Fee</label>
                             <input id="requestVisaFee" type="number" name="visa_fee" class="form-control" min="0" step="0.01">
@@ -799,7 +818,9 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="col-12">
+                            </div>
+                        </div>
+                        <div id="requestBinanceFields" class="col-12 d-none">
                             <div class="row g-3">
                                 <div class="col-md-4">
                                     <label class="form-label" for="requestBinancePayFee">Binance Pay Fee (USD)</label>
@@ -1330,10 +1351,14 @@
         const requestApprovalAgentFields = document.getElementById('requestApprovalAgentFields');
         const requestVerificationDocumentFields = document.getElementById('requestVerificationDocumentFields');
         const requestApprovalPaymentFields = document.getElementById('requestApprovalPaymentFields');
+        const requestBankTransferFields = document.getElementById('requestBankTransferFields');
+        const requestBinanceFields = document.getElementById('requestBinanceFields');
+        const requestBankPaymentInputs = requestBankTransferFields.querySelectorAll('input, select');
         const requestBinancePayFee = document.getElementById('requestBinancePayFee');
         const requestBinancePayId = document.getElementById('requestBinancePayId');
         const requestBinanceQrCode = document.getElementById('requestBinanceQrCode');
         const requestBinanceQrCurrent = document.getElementById('requestBinanceQrCurrent');
+        const requestBinanceMethodInputs = [requestBinancePayFee, requestBinancePayId];
         const requestIssuedVisaDocumentFields = document.getElementById('requestIssuedVisaDocumentFields');
         const requestIssuedVisaDocumentInput = document.getElementById('requestIssuedVisaDocument');
         const requestIssuedVisaDocumentLabel = document.getElementById('requestIssuedVisaDocumentLabel');
@@ -1359,10 +1384,17 @@
             requestVerificationDocumentFields.classList.toggle('d-none', !isVerification);
 
             requestApprovalPaymentFields.classList.toggle('d-none', !isApproved);
-            requestApprovalPaymentFields.querySelectorAll('input, select').forEach(field => {
-                field.required = isApproved;
+            const bankTransferEnabled = document.getElementById('enableRequestBankTransfer').checked;
+            const binancePayEnabled = document.getElementById('enableRequestBinancePay').checked;
+            requestBankTransferFields.classList.toggle('d-none', !bankTransferEnabled);
+            requestBankPaymentInputs.forEach(field => {
+                field.required = isApproved && bankTransferEnabled;
             });
-            requestBinanceQrCode.required = isApproved && !requestHasBinanceQrCode && !requestBinanceQrCode.files.length;
+            requestBinanceFields.classList.toggle('d-none', !binancePayEnabled);
+            requestBinanceMethodInputs.forEach(field => {
+                field.required = isApproved && binancePayEnabled;
+            });
+            requestBinanceQrCode.required = isApproved && binancePayEnabled && !requestHasBinanceQrCode && !requestBinanceQrCode.files.length;
 
             requestIssuedVisaDocumentFields.classList.toggle('d-none', !needsVisaDocument);
             requestIssuedVisaDocumentInput.required = needsVisaDocument && !requestHasIssuedVisaDocument;
@@ -1377,6 +1409,10 @@
             });
             requestHasIssuedVisaDocument = button.dataset.hasIssuedDocument === '1';
             requestHasBinanceQrCode = Boolean(button.dataset.binanceQr);
+            document.getElementById('enableRequestBankTransfer').checked = button.dataset.hasBankPayment === '1';
+            document.getElementById('enableRequestBinancePay').checked = Boolean(button.dataset.binanceQr)
+                && Boolean(button.dataset.binancePayId)
+                && button.dataset.binancePayFee !== '';
             requestIssuedVisaDocumentCurrent.href = button.dataset.issuedDocumentUrl || '#';
             requestIssuedVisaDocumentCurrent.classList.toggle('d-none', !requestHasIssuedVisaDocument);
             requestBinanceQrCurrent.src = button.dataset.binanceQr || '';
@@ -1424,6 +1460,9 @@
         }
 
         requestStatusValue.addEventListener('change', toggleRequestApprovalFields);
+        requestStatusForm.querySelectorAll('.enabled-request-payment-method').forEach(input => {
+            input.addEventListener('change', toggleRequestApprovalFields);
+        });
         requestBinanceQrCode.addEventListener('change', toggleRequestApprovalFields);
 
         requestStatusForm.addEventListener('submit', async function(event) {

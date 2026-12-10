@@ -807,17 +807,31 @@
                         $hasBinancePayment = !empty($visaRequest->binance_pay_id)
                             && !empty($visaRequest->binance_qr_code)
                             && $visaRequest->binance_pay_fee !== null;
-                        $selectedPaymentMethod = $hasBinancePayment
-                            ? ($visaRequest->payment_method ?? 'bank_transfer')
-                            : 'bank_transfer';
+                        $hasRequestBankPayment = !empty($visaRequest->bank_name)
+                            && !empty($visaRequest->account_number)
+                            && !empty($visaRequest->account_holder_name)
+                            && $visaFee !== null;
+                        $hasFallbackBankPayment = !$hasBinancePayment
+                            && !$hasRequestBankPayment
+                            && $bankAccounts->isNotEmpty();
+                        $hasBankPayment = $hasRequestBankPayment || $hasFallbackBankPayment;
+                        $selectedPaymentMethod = $visaRequest->payment_method ?? 'bank_transfer';
+                        if ($selectedPaymentMethod === 'binance_pay' && !$hasBinancePayment) {
+                            $selectedPaymentMethod = 'bank_transfer';
+                        } elseif ($selectedPaymentMethod === 'bank_transfer' && !$hasBankPayment && $hasBinancePayment) {
+                            $selectedPaymentMethod = 'binance_pay';
+                        }
                     @endphp
                     <label class="form-label fw-bold" for="successPaymentMethod">Select Payment Method</label>
                     <select id="successPaymentMethod" class="form-select mb-3">
-                        <option value="bank_transfer" {{ $selectedPaymentMethod === 'bank_transfer' ? 'selected' : '' }}>Bank Transfer</option>
+                        @if($hasBankPayment)
+                            <option value="bank_transfer" {{ $selectedPaymentMethod === 'bank_transfer' ? 'selected' : '' }}>Bank Transfer</option>
+                        @endif
                         @if($hasBinancePayment)
                             <option value="binance_pay" {{ $selectedPaymentMethod === 'binance_pay' ? 'selected' : '' }}>Binance Pay</option>
                         @endif
                     </select>
+                    @if($hasBankPayment)
                     <div id="successBankPaymentDetails" class="{{ $selectedPaymentMethod === 'binance_pay' ? 'd-none' : '' }}">
                         <div class="summary-row"><span>Bank Transfer Fee</span><strong>{{ $visaFee !== null ? ($visaFeeCurrency ?? 'PKR') . ' ' . number_format((float) $visaFee, 2) : 'Not set' }}</strong></div>
                         @if(!empty($visaRequest->bank_name))
@@ -832,6 +846,7 @@
                             @endforeach
                         @endif
                     </div>
+                    @endif
                     @if($hasBinancePayment)
                         <div id="successBinancePaymentDetails" class="{{ $selectedPaymentMethod === 'binance_pay' ? '' : 'd-none' }}">
                             <div class="summary-row"><span>Binance Pay Fee</span><strong>USD {{ number_format((float) $visaRequest->binance_pay_fee, 2) }}</strong></div>
@@ -926,7 +941,7 @@
         });
         successPaymentMethod?.addEventListener('change', () => {
             const isBinancePay = successPaymentMethod.value === 'binance_pay';
-            successBankPaymentDetails.classList.toggle('d-none', isBinancePay);
+            successBankPaymentDetails?.classList.toggle('d-none', isBinancePay);
             successBinancePaymentDetails?.classList.toggle('d-none', !isBinancePay);
         });
     </script>

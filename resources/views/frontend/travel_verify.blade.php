@@ -797,28 +797,42 @@
                                                 </div>
 
                                                 @php
-                                                        $hasBinancePayment = !empty($visaRequest->binance_pay_id)
-                                                            && !empty($visaRequest->binance_qr_code)
-                                                            && $visaRequest->binance_pay_fee !== null;
-                                                        $selectedPaymentMethod = old('payment_method', $visaRequest->payment_method ?? 'bank_transfer');
-                                                        if (!$hasBinancePayment) {
-                                                            $selectedPaymentMethod = 'bank_transfer';
-                                                        }
+                                                    $hasBinancePayment = !empty($visaRequest->binance_pay_id)
+                                                        && !empty($visaRequest->binance_qr_code)
+                                                        && $visaRequest->binance_pay_fee !== null;
+                                                    $hasRequestBankPayment = !empty($visaRequest->bank_name)
+                                                        && !empty($visaRequest->account_number)
+                                                        && !empty($visaRequest->account_holder_name)
+                                                        && $visaFee !== null;
+                                                    $hasFallbackBankPayment = !$hasBinancePayment
+                                                        && !$hasRequestBankPayment
+                                                        && $bankAccounts->isNotEmpty();
+                                                    $hasBankPayment = $hasRequestBankPayment || $hasFallbackBankPayment;
+                                                    $selectedPaymentMethod = old('payment_method', $visaRequest->payment_method ?? 'bank_transfer');
+                                                    if ($selectedPaymentMethod === 'binance_pay' && !$hasBinancePayment) {
+                                                        $selectedPaymentMethod = 'bank_transfer';
+                                                    } elseif ($selectedPaymentMethod === 'bank_transfer' && !$hasBankPayment && $hasBinancePayment) {
+                                                        $selectedPaymentMethod = 'binance_pay';
+                                                    }
                                                 @endphp
                                                 <div class="mb-3">
                                                         <label class="form-label fw-bold" for="applicantPaymentMethod">Select Payment Method</label>
                                                         <select id="applicantPaymentMethod" class="form-select">
-                                                            <option value="bank_transfer" {{ $selectedPaymentMethod === 'bank_transfer' ? 'selected' : '' }}>Bank Transfer</option>
+                                                            @if($hasBankPayment)
+                                                                <option value="bank_transfer" {{ $selectedPaymentMethod === 'bank_transfer' ? 'selected' : '' }}>Bank Transfer</option>
+                                                            @endif
                                                             @if($hasBinancePayment)
                                                                 <option value="binance_pay" {{ $selectedPaymentMethod === 'binance_pay' ? 'selected' : '' }}>Binance Pay</option>
                                                             @endif
                                                         </select>
                                                 </div>
 
+                                                @if($hasBankPayment)
                                                 <div id="bankTransferAmount" class="payment-amount-card {{ $selectedPaymentMethod === 'binance_pay' ? 'd-none' : '' }}">
                                                         <div class="amount-title"><span>Bank Transfer Amount</span></div>
                                                         <div class="amount-value">{{ $visaFee !== null ? ($visaFeeCurrency ?? 'PKR') . ' ' . number_format((float) $visaFee, 2) : 'Not set' }}</div>
                                                 </div>
+                                                @endif
                                                 @if($hasBinancePayment)
                                                         <div id="binancePayAmount" class="payment-amount-card {{ $selectedPaymentMethod === 'binance_pay' ? '' : 'd-none' }}">
                                                             <div class="amount-title"><span>Binance Pay Amount</span></div>
@@ -826,6 +840,7 @@
                                                         </div>
                                                 @endif
 
+                                                @if($hasBankPayment)
                                                 <div id="bankTransferDetails" class="payment-bank-card {{ $selectedPaymentMethod === 'binance_pay' ? 'd-none' : '' }}">
                                                         <div class="field-title"><i class="fas fa-university"></i> Bank Account Details</div>
                                                         @if(!empty($visaRequest->bank_name))
@@ -846,6 +861,7 @@
                                                             <p class="payment-card-note">Bank details are not available yet.</p>
                                                         @endif
                                                 </div>
+                                                @endif
                                                 @if($hasBinancePayment)
                                                     <div id="binancePayDetails" class="payment-bank-card {{ $selectedPaymentMethod === 'binance_pay' ? '' : 'd-none' }}">
                                                         <div class="field-title"><i class="fab fa-bitcoin"></i> Binance Pay Details</div>

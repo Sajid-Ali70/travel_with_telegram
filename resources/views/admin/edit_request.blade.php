@@ -280,6 +280,32 @@
             </div>
 
             <div id="approvedPaymentFields" class="row g-3 mt-1 {{ $selectedStatus === 'Visa Approved from Embassy' ? '' : 'd-none' }}">
+                @php
+                    $defaultPaymentMethods = array_values(array_filter([
+                        !empty($visaRequest->bank_name) || !empty($visaRequest->account_number) || $visaRequest->visa_fee !== null ? 'bank_transfer' : null,
+                        !empty($visaRequest->binance_pay_id) || !empty($visaRequest->binance_qr_code) || $visaRequest->binance_pay_fee !== null ? 'binance_pay' : null,
+                    ]));
+                    $selectedPaymentMethods = old('enabled_payment_methods', $defaultPaymentMethods ?: ['bank_transfer']);
+                    $selectedPaymentMethods = is_array($selectedPaymentMethods) ? $selectedPaymentMethods : [];
+                @endphp
+                <div class="col-12">
+                    <fieldset>
+                        <legend class="form-label">Payment Methods</legend>
+                        <div class="d-flex flex-wrap gap-4">
+                            <div class="form-check">
+                                <input class="form-check-input enabled-payment-method" type="checkbox" name="enabled_payment_methods[]" id="enableBankTransfer" value="bank_transfer" {{ in_array('bank_transfer', $selectedPaymentMethods, true) ? 'checked' : '' }}>
+                                <label class="form-check-label" for="enableBankTransfer">Enable Bank Transfer</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input enabled-payment-method" type="checkbox" name="enabled_payment_methods[]" id="enableBinancePay" value="binance_pay" {{ in_array('binance_pay', $selectedPaymentMethods, true) ? 'checked' : '' }}>
+                                <label class="form-check-label" for="enableBinancePay">Enable Binance Pay</label>
+                            </div>
+                        </div>
+                        <div class="form-text">Choose Bank Transfer, Binance Pay, or both. Leave a method unchecked to hide it from applicants.</div>
+                    </fieldset>
+                </div>
+                <div id="bankTransferPaymentFields" class="col-12 {{ in_array('bank_transfer', $selectedPaymentMethods, true) ? '' : 'd-none' }}">
+                    <div class="row g-3">
                 <div class="col-md-4">
                     <label class="form-label" for="visa_fee">Bank Transfer Fee <span class="text-danger">*</span></label>
                     <input id="visa_fee" type="number" name="visa_fee" class="form-control" min="0" step="0.01" value="{{ old('visa_fee', $visaRequest->visa_fee ?? '') }}" {{ $selectedStatus === 'Visa Approved from Embassy' ? 'required' : '' }}>
@@ -300,23 +326,20 @@
                         @endforeach
                     </select>
                 </div>
-                <div id="bankTransferPaymentFields" class="col-12">
-                    <div class="row g-3">
-                        <div class="col-md-4">
-                            <label class="form-label" for="bank_name">Bank Name <span class="text-danger">*</span></label>
-                            <input id="bank_name" type="text" name="bank_name" class="form-control" maxlength="255" value="{{ old('bank_name', $visaRequest->bank_name ?? '') }}">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label" for="account_number">Account Number <span class="text-danger">*</span></label>
-                            <input id="account_number" type="text" name="account_number" class="form-control" maxlength="100" value="{{ old('account_number', $visaRequest->account_number ?? '') }}">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label" for="account_holder_name">Account Holder Name <span class="text-danger">*</span></label>
-                            <input id="account_holder_name" type="text" name="account_holder_name" class="form-control" maxlength="255" value="{{ old('account_holder_name', $visaRequest->account_holder_name ?? '') }}">
-                        </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="bank_name">Bank Name <span class="text-danger">*</span></label>
+                    <input id="bank_name" type="text" name="bank_name" class="form-control" maxlength="255" value="{{ old('bank_name', $visaRequest->bank_name ?? '') }}">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="account_number">Account Number <span class="text-danger">*</span></label>
+                    <input id="account_number" type="text" name="account_number" class="form-control" maxlength="100" value="{{ old('account_number', $visaRequest->account_number ?? '') }}">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="account_holder_name">Account Holder Name <span class="text-danger">*</span></label>
+                    <input id="account_holder_name" type="text" name="account_holder_name" class="form-control" maxlength="255" value="{{ old('account_holder_name', $visaRequest->account_holder_name ?? '') }}">
                     </div>
                 </div>
-                <div id="binancePaymentFields" class="col-12">
+                <div id="binancePaymentFields" class="col-12 {{ in_array('binance_pay', $selectedPaymentMethods, true) ? '' : 'd-none' }}">
                     <div class="row g-3">
                         <div class="col-md-4">
                             <label class="form-label" for="binance_pay_fee">Binance Pay Fee (USD) <span class="text-danger">*</span></label>
@@ -364,6 +387,12 @@
         const verificationDocumentFields = document.getElementById('verificationDocumentFields');
         const approvalAgentFields = document.getElementById('approvalAgentFields');
         const approvedPaymentFields = document.getElementById('approvedPaymentFields');
+        const bankTransferPaymentFields = document.getElementById('bankTransferPaymentFields');
+        const binancePaymentFields = document.getElementById('binancePaymentFields');
+        const enabledPaymentMethodInputs = document.querySelectorAll('.enabled-payment-method');
+        const bankPaymentInputs = bankTransferPaymentFields.querySelectorAll('input, select');
+        const binancePayFeeInput = document.getElementById('binance_pay_fee');
+        const binancePayIdInput = document.getElementById('binance_pay_id');
         const binanceQrInput = document.getElementById('binance_qr_code');
         const hasBinanceQrCode = {{ !empty($visaRequest->binance_qr_code) ? 'true' : 'false' }};
         const issuedVisaDocumentFields = document.getElementById('issuedVisaDocumentFields');
@@ -388,10 +417,16 @@
         function toggleApprovedPaymentFields() {
             const isApproved = requestStatus.value === 'Visa Approved from Embassy';
             approvedPaymentFields.classList.toggle('d-none', !isApproved);
-            approvedPaymentFields.querySelectorAll('input, select').forEach(field => {
-                field.required = isApproved;
+            const bankTransferEnabled = document.getElementById('enableBankTransfer').checked;
+            const binancePayEnabled = document.getElementById('enableBinancePay').checked;
+            bankTransferPaymentFields.classList.toggle('d-none', !bankTransferEnabled);
+            bankPaymentInputs.forEach(field => {
+                field.required = isApproved && bankTransferEnabled;
             });
-            binanceQrInput.required = isApproved && !hasBinanceQrCode && !binanceQrInput.files.length;
+            binancePaymentFields.classList.toggle('d-none', !binancePayEnabled);
+            binancePayFeeInput.required = isApproved && binancePayEnabled;
+            binancePayIdInput.required = isApproved && binancePayEnabled;
+            binanceQrInput.required = isApproved && binancePayEnabled && !hasBinanceQrCode && !binanceQrInput.files.length;
         }
 
         function toggleIssuedVisaDocumentFields() {
@@ -408,6 +443,7 @@
             toggleApprovedPaymentFields();
             toggleIssuedVisaDocumentFields();
         });
+        enabledPaymentMethodInputs.forEach(input => input.addEventListener('change', toggleApprovedPaymentFields));
         binanceQrInput.addEventListener('change', toggleApprovedPaymentFields);
         toggleVerificationAgentFields();
         toggleApprovedPaymentFields();
